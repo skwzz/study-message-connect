@@ -1,0 +1,56 @@
+server:
+  port: 8083
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: "jdbc:postgresql://localhost:5432/kafkalab?currentSchema=inventory_svc"
+    username: lab
+    password: lab
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    default-schema: inventory_svc
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}"
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      retries: 2147483647
+      properties:
+        "[enable.idempotence]": true
+        "[max.in.flight.requests.per.connection]": 5
+        "[delivery.timeout.ms]": 30000
+        "[request.timeout.ms]": 10000
+        "[linger.ms]": 10
+        "[batch.size]": 32768
+        "[compression.type]": lz4
+    consumer:
+      group-id: inventory-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 20
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        "[spring.deserializer.key.delegate.class]": org.apache.kafka.common.serialization.StringDeserializer
+        "[spring.deserializer.value.delegate.class]": org.springframework.kafka.support.serializer.JsonDeserializer
+        "[spring.json.use.type.headers]": false
+        "[spring.json.value.default.type]": com.fasterxml.jackson.databind.JsonNode
+        "[spring.json.trusted.packages]": "com.study.messageconnect.*"
+        "[max.poll.interval.ms]": 15000
+        "[session.timeout.ms]": 10000
+        "[heartbeat.interval.ms]": 3000
+        "[partition.assignment.strategy]": org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+    listener:
+      ack-mode: MANUAL_IMMEDIATE
+      concurrency: 3
+
+app:
+  kafka:
+    replication-factor: 1
+    min-insync-replicas: 1
+

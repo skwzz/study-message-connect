@@ -1,0 +1,8 @@
+spring:
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:19092,localhost:29092,localhost:39092}"
+
+app:
+  kafka:
+    replication-factor: 3
+    min-insync-replicas: 2

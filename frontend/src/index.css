@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: #334155 #0b1120;
+  }
+
+  body {
+    @apply m-0 min-w-72 bg-slate-950 text-slate-200 antialiased;
+    font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-teal-300;
+  }
+
+  button:not(:disabled) {
+    @apply cursor-pointer;
+  }
+
+  th {
+    @apply px-4 py-3 text-left text-xs font-medium text-slate-400;
+  }
+
+  td {
+    @apply px-4 py-3 text-sm;
+  }
+}
+
+@layer components {
+  .nav-button {
+    @apply flex shrink-0 items-center gap-3 whitespace-nowrap rounded-lg border px-3 py-2.5 text-left text-sm;
+  }
+
+  .status-pill {
+    @apply inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-300;
+  }
+
+  .studio-panel {
+    @apply min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/65;
+  }
+
+  .action-button {
+    @apply inline-flex items-center gap-2 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200;
+  }
+
+  .action-button:disabled {
+    @apply cursor-not-allowed text-slate-400;
+  }
+
+  .action-button:not(:disabled):hover {
+    @apply border-teal-400/60 text-teal-200;
+  }
+
+  .counter {
+    @apply font-mono tabular-nums;
+  }
+
+  .empty-state {
+    @apply px-5 py-12 text-center text-sm text-slate-400;
+  }
+
+  .data-table {
+    @apply w-full whitespace-nowrap;
+  }
+
+  .data-table tbody tr {
+    @apply border-t border-slate-800;
+  }
+
+  .topology-canvas {
+    background-color: #0b1220;
+    background-image: radial-gradient(circle, #263449 1px, transparent 1px);
+    background-size: 19px 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-particle {
+    display: none;
+  }
+}

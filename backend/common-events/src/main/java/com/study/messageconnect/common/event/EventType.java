@@ -1,0 +1,14 @@
+package com.study.messageconnect.common.event;
+
+public enum EventType {
+    ORDER_CREATED,
+    ORDER_CONFIRMED,
+    ORDER_CANCELLED,
+    PAYMENT_APPROVED,
+    PAYMENT_FAILED,
+    PAYMENT_DUPLICATE_SKIPPED,
+    STOCK_RESERVED,
+    STOCK_REJECTED,
+    STOCK_RELEASED,
+    ANOMALY_REPORTED
+}

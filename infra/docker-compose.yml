@@ -1,0 +1,203 @@
+x-kafka-environment: &kafka-environment
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_LISTENERS: PLAINTEXT://:29092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+
+x-kafka-broker: &kafka-broker
+  image: apache/kafka:3.9.0
+  networks:
+    - kafka-lab-net
+  healthcheck: &kafka-healthcheck
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 20s
+
+x-kafka-ha-environment: &kafka-ha-environment
+  <<: *kafka-environment
+  CLUSTER_ID: 5L6g3nShT-eMCtK--X86sw
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-ha-1:9093,2@kafka-ha-2:9093,3@kafka-ha-3:9093
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+
+x-kafka-ha-broker: &kafka-ha-broker
+  <<: *kafka-broker
+  profiles: ["ha"]
+  healthcheck:
+    <<: *kafka-healthcheck
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"]
+
+x-kafka-ha-bootstrap: &kafka-ha-bootstrap kafka-ha-1:29092,kafka-ha-2:29092,kafka-ha-3:29092
+x-kafka-ha-dependencies: &kafka-ha-dependencies
+  kafka-ha-1:
+    condition: service_healthy
+  kafka-ha-2:
+    condition: service_healthy
+  kafka-ha-3:
+    condition: service_healthy
+
+x-kafka-topic-init: &kafka-topic-init
+  image: apache/kafka:3.9.0
+  restart: "no"
+  networks:
+    - kafka-lab-net
+  entrypoint: ["/bin/sh", "-c"]
+  command:
+    - |
+      set -e
+      create_topic() {
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP_SERVERS" \
+          --create --if-not-exists --topic "$$1" --partitions "$$2" \
+          --replication-factor "$$REPLICATION_FACTOR" --config "min.insync.replicas=$$MIN_INSYNC_REPLICAS"
+      }
+
+      create_topic order.events 3
+      create_topic payment.events 3
+      create_topic inventory.events 3
+      create_topic order.events.payment-retry-1 3
+      create_topic order.events.payment-retry-2 3
+      create_topic order.events.payment-dlt 3
+      create_topic order.events.inventory-dlt 3
+      create_topic lab.anomalies 1
+
+      echo "Topic initialization complete for $$BOOTSTRAP_SERVERS. Available topics:"
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP_SERVERS" --list
+
+services:
+  kafka:
+    <<: *kafka-broker
+    ports:
+      - "9092:9092"
+    environment:
+      <<: *kafka-environment
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qg
+      KAFKA_NODE_ID: 1
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  kafka-init-topics:
+    <<: *kafka-topic-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      REPLICATION_FACTOR: 1
+      MIN_INSYNC_REPLICAS: 1
+
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: kafkalab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+    volumes:
+      - ./postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - kafka-lab-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d kafkalab"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    ports:
+      - "8989:8080"
+    environment:
+      DYNAMIC_CONFIG_ENABLED: "true"
+      KAFKA_CLUSTERS_0_NAME: local-single
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - kafka-lab-net
+
+  kafka-ha-1:
+    <<: *kafka-ha-broker
+    ports:
+      - "19092:9092"
+    environment:
+      <<: *kafka-ha-environment
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-ha-1:29092,PLAINTEXT_HOST://localhost:19092
+    volumes:
+      - kafka-ha-1-data:/var/lib/kafka/data
+
+  kafka-ha-2:
+    <<: *kafka-ha-broker
+    ports:
+      - "29092:9092"
+    environment:
+      <<: *kafka-ha-environment
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-ha-2:29092,PLAINTEXT_HOST://localhost:29092
+    volumes:
+      - kafka-ha-2-data:/var/lib/kafka/data
+
+  kafka-ha-3:
+    <<: *kafka-ha-broker
+    ports:
+      - "39092:9092"
+    environment:
+      <<: *kafka-ha-environment
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-ha-3:29092,PLAINTEXT_HOST://localhost:39092
+    volumes:
+      - kafka-ha-3-data:/var/lib/kafka/data
+
+  kafka-ha-init-topics:
+    <<: *kafka-topic-init
+    profiles: ["ha"]
+    depends_on: *kafka-ha-dependencies
+    environment:
+      BOOTSTRAP_SERVERS: *kafka-ha-bootstrap
+      REPLICATION_FACTOR: 3
+      MIN_INSYNC_REPLICAS: 2
+
+  kafka-ui-ha:
+    image: kafbat/kafka-ui:latest
+    profiles: ["ha"]
+    ports:
+      - "8990:8080"
+    environment:
+      DYNAMIC_CONFIG_ENABLED: "true"
+      KAFKA_CLUSTERS_0_NAME: local-ha-3broker
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: *kafka-ha-bootstrap
+    depends_on: *kafka-ha-dependencies
+    networks:
+      - kafka-lab-net
+
+networks:
+  kafka-lab-net:
+    driver: bridge
+
+volumes:
+  kafka-data:
+  kafka-ha-1-data:
+  kafka-ha-2-data:
+  kafka-ha-3-data:
+  postgres-data:
